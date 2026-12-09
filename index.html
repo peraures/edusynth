@@ -1,0 +1,658 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>교육용 신디사이저</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=60" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Compact Topbar -->
+    <header class="topbar" aria-label="신디사이저 제어 바">
+      <div class="topbar-controls">
+        <div class="topbar-left">
+          <label class="control-inline" for="preset-select">
+            <span>Preset</span>
+            <select id="preset-select">
+              <option value="init">Init Saw (기본)</option>
+              <option value="warmPad">Warm Unison Pad</option>
+              <option value="acidBass">Acid Bass (303)</option>
+              <option value="vibratoLead">Vibrato Lead</option>
+              <option value="wobbleFilter">Wobble Filter</option>
+              <option value="pluck">Pluck Synth</option>
+            </select>
+          </label>
+          <div class="topbar-voice" aria-label="보이스 모드 설정">
+            <span class="voice-inline-label">Voice</span>
+            <div class="seg-group compact voice-mode-group" id="voice-mode-group">
+              <button type="button" data-vmode="mono" class="active">Mono</button>
+              <button type="button" data-vmode="poly">Poly</button>
+            </div>
+            <select id="voice-count" class="voice-poly-select" aria-label="Poly 보이스 수" disabled>
+              <option value="2" selected>2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+            </select>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button type="button" id="demo-btn" class="btn-toggle" title="바흐 BWV 846 프렐류드 데모 재생">▶ BWV 846</button>
+          <label class="control-inline volume-control">
+            <span>Vol</span>
+            <input id="master-vol" type="range" min="0" max="1" step="0.01" value="0.65" aria-label="마스터 볼륨" />
+          </label>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Signal Flow Stage -->
+    <main id="patch-stage" class="patch-stage">
+      <!-- Dynamic SVG Modulation Wires & Arrows -->
+      <svg id="mod-wires-svg" class="mod-wires-svg" aria-hidden="true">
+        <defs>
+          <marker id="arrow-audio" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#4cc9f0" />
+          </marker>
+          <marker id="arrow-eg1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff6b2b" />
+          </marker>
+          <marker id="arrow-eg2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff6b2b" />
+          </marker>
+          <marker id="arrow-lfo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff6b2b" />
+          </marker>
+        </defs>
+      </svg>
+
+      <!-- Row 1 & 2: Staggered Audio Monitors (Row 1) + Audio Modules (Row 2) -->
+      <section class="audio-row" aria-label="오디오 신호 경로">
+        <!-- Row 1, Slot 1: VCO Output Monitor (between OSC & FILTER) -->
+        <div class="stage-monitor monitor-vco" aria-label="VCO 출력 파형 모니터">
+          <div class="monitor-card" data-monitor="vco">
+            <div class="monitor-label">VCO OUT</div>
+            <canvas id="canvas-vco-out" width="200" height="68"></canvas>
+            <input type="range" class="scope-scale-slider" data-scope="vco" min="20" max="50" step="1" value="25" aria-label="VCO 출력 X축 스케일" />
+          </div>
+        </div>
+
+        <!-- Row 1, Slot 2: VCF Output Monitor (between FILTER & AMP) -->
+        <div class="stage-monitor monitor-vcf" aria-label="VCF 출력 파형 모니터">
+          <div class="monitor-card" data-monitor="vcf">
+            <div class="monitor-label">VCF OUT</div>
+            <canvas id="canvas-vcf-out" width="200" height="68"></canvas>
+            <input type="range" class="scope-scale-slider" data-scope="vcf" min="20" max="50" step="1" value="25" aria-label="VCF 출력 X축 스케일" />
+          </div>
+        </div>
+
+        <!-- Row 2, Col 1-2: OSCILLATOR -->
+        <article class="module-card audio-module" id="mod-vco">
+          <span class="audio-terminal terminal-out top-right-clear" data-port="vco-audio-out" title="Audio Out"></span>
+          <div class="module-header">
+            <div class="module-title-group">
+              <h2>OSCILLATOR</h2>
+            </div>
+          </div>
+
+          <!-- Serum-style Wave Shape Display with Inline Icon Selector -->
+          <div class="serum-box">
+            <div class="analyzer-meta">
+              <span>WAVE SHAPE</span>
+              <div class="meta-icon-group" id="vco-wave-group" role="group" aria-label="오실레이터 파형 선택">
+                <button type="button" data-wave="sine" title="Sine" aria-label="Sine">
+                  <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 6 C 4.5 1, 7.5 1, 10 6 C 12.5 11, 15.5 11, 18 6" /></svg>
+                </button>
+                <button type="button" data-wave="sawtooth" class="active" title="Sawtooth" aria-label="Sawtooth">
+                  <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 9.5 L 10 2.5 L 10 9.5 L 18 2.5" /></svg>
+                </button>
+                <button type="button" data-wave="square" title="Square" aria-label="Square">
+                  <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 9.5 L 2 2.5 L 10 2.5 L 10 9.5 L 18 9.5 L 18 2.5" /></svg>
+                </button>
+                <button type="button" data-wave="triangle" title="Triangle" aria-label="Triangle">
+                  <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 6 L 6 2 L 14 10 L 18 6" /></svg>
+                </button>
+              </div>
+            </div>
+            <canvas id="canvas-vco-view" width="260" height="116"></canvas>
+          </div>
+
+          <div class="controls-grid controls-grid-3">
+            <div class="control-block mod-drop-zone" data-mod-target="vco-octave">
+              <div class="label-row">
+                <span class="control-label">Octave</span>
+                <span id="vco-octave-val" class="val-readout">0</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vco-octave-mod-range"></div>
+                <div class="slider-mod-glow" id="vco-octave-mod-glow"></div>
+                <input id="vco-octave" type="range" min="-3" max="3" step="1" value="0" />
+              </div>
+            </div>
+
+            <div class="control-block mod-drop-zone" data-mod-target="vco-crs">
+              <div class="label-row">
+                <span class="control-label">CRS</span>
+                <span id="vco-crs-val" class="val-readout">0.00</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vco-crs-mod-range"></div>
+                <div class="slider-mod-glow" id="vco-crs-mod-glow"></div>
+                <input id="vco-crs" type="range" min="-24" max="24" step="0.05" value="0" />
+              </div>
+            </div>
+
+            <div class="control-block mod-drop-zone" data-mod-target="vco-finetune">
+              <div class="label-row">
+                <span class="control-label">Finetune</span>
+                <span id="vco-finetune-val" class="val-readout">0 ¢</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vco-finetune-mod-range"></div>
+                <div class="slider-mod-glow" id="vco-finetune-mod-glow"></div>
+                <input id="vco-finetune" type="range" min="-100" max="100" step="1" value="0" />
+              </div>
+            </div>
+
+            <div class="control-block mod-drop-zone" data-mod-target="vco-unison">
+              <div class="label-row">
+                <span class="control-label">Unison</span>
+                <span id="vco-unison-val" class="val-readout">1</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vco-unison-mod-range"></div>
+                <div class="slider-mod-glow" id="vco-unison-mod-glow"></div>
+                <input id="vco-unison" type="range" min="1" max="7" step="1" value="1" />
+              </div>
+            </div>
+
+            <div class="control-block mod-drop-zone" data-mod-target="vco-detune">
+              <div class="label-row">
+                <span class="control-label">Detune</span>
+                <span id="vco-detune-val" class="val-readout">20%</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vco-detune-mod-range"></div>
+                <div class="slider-mod-glow" id="vco-detune-mod-glow"></div>
+                <input id="vco-detune" type="range" min="0" max="100" step="1" value="20" />
+              </div>
+            </div>
+
+            <div class="control-block mod-drop-zone" data-mod-target="vco-blend">
+              <div class="label-row">
+                <span class="control-label">Blend</span>
+                <span id="vco-blend-val" class="val-readout">75%</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vco-blend-mod-range"></div>
+                <div class="slider-mod-glow" id="vco-blend-mod-glow"></div>
+                <input id="vco-blend" type="range" min="0" max="100" step="1" value="75" />
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Row 2, Col 3-4: FILTER -->
+        <article class="module-card audio-module" id="mod-vcf">
+          <span class="audio-terminal terminal-in top-left-clear" data-port="vcf-audio-in" title="Audio In"></span>
+          <span class="audio-terminal terminal-out top-right-clear" data-port="vcf-audio-out" title="Audio Out"></span>
+          <div class="module-header">
+            <div class="module-title-group">
+              <h2>FILTER</h2>
+            </div>
+            <button type="button" class="fx-bypass-btn vcf-bypass-btn" id="vcf-bypass" aria-pressed="false" title="필터 바이패스 (원음 그대로 통과)">Bypass</button>
+          </div>
+
+          <!-- Serum-style Frequency Response Display with Inline Filter Icon Selector -->
+          <div class="serum-box">
+            <div class="analyzer-meta">
+              <span>FREQ RESPONSE</span>
+              <div class="meta-icon-group" id="vcf-type-group" role="group" aria-label="필터 타입 선택">
+                <button type="button" data-ftype="lowpass" class="active" title="Lowpass (LPF)" aria-label="Lowpass">
+                  <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 3.5 L 9.5 3.5 C 12 3.5, 13.5 5.5, 18 10.5" /></svg>
+                </button>
+                <button type="button" data-ftype="highpass" title="Highpass (HPF)" aria-label="Highpass">
+                  <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 10.5 C 6.5 5.5, 8 3.5, 10.5 3.5 L 18 3.5" /></svg>
+                </button>
+                <button type="button" data-ftype="bandpass" title="Bandpass (BPF)" aria-label="Bandpass">
+                  <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 10.5 C 6 10.5, 7.5 2.5, 10 2.5 C 12.5 2.5, 14 10.5, 18 10.5" /></svg>
+                </button>
+                <button type="button" data-ftype="notch" title="Notch (Band-Reject)" aria-label="Notch">
+                  <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 3.5 L 6.5 3.5 C 8 3.5, 9 10.5, 10 10.5 C 11 10.5, 12 3.5, 13.5 3.5 L 18 3.5" /></svg>
+                </button>
+              </div>
+            </div>
+            <canvas id="canvas-vcf-view" width="260" height="116"></canvas>
+          </div>
+
+          <div class="vcf-subbar">
+            <button type="button" class="vcf-keytrack-btn" id="vcf-keytrack" aria-pressed="false" title="건반 음정에 따라 필터 컷오프 추적 (Key Tracking)">Keytrack</button>
+            <div class="vcf-slope-wrap">
+              <div class="seg-group compact vcf-slope-group" id="vcf-slope-group" aria-label="필터 기울기">
+                <button type="button" data-slope="6">6</button>
+                <button type="button" data-slope="12" class="active">12</button>
+                <button type="button" data-slope="18">18</button>
+                <button type="button" data-slope="24">24</button>
+              </div>
+              <span class="vcf-slope-unit">dB/oct.</span>
+            </div>
+          </div>
+
+          <div class="controls-grid">
+            <div class="control-block mod-drop-zone" data-mod-target="vcf-freq">
+              <div class="label-row">
+                <span class="control-label">Cutoff</span>
+                <span id="vcf-freq-val" class="val-readout">1800 Hz</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vcf-freq-mod-range"></div>
+                <div class="slider-mod-glow" id="vcf-freq-mod-glow"></div>
+                <input id="vcf-freq" type="range" min="0" max="1" step="0.002" value="0.651" />
+              </div>
+            </div>
+
+            <div class="control-block mod-drop-zone" data-mod-target="vcf-q">
+              <div class="label-row">
+                <span class="control-label">Q</span>
+                <span id="vcf-q-val" class="val-readout">2.5</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vcf-q-mod-range"></div>
+                <div class="slider-mod-glow" id="vcf-q-mod-glow"></div>
+                <input id="vcf-q" type="range" min="0.5" max="18" step="0.1" value="2.5" />
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Row 2, Col 5-6: AMPLIFIER -->
+        <article class="module-card audio-module" id="mod-vca">
+          <span class="audio-terminal terminal-in top-left-clear" data-port="vca-audio-in" title="Audio In"></span>
+          <span class="audio-terminal terminal-out top-right-clear" data-port="vca-audio-out" title="Audio Out"></span>
+          <div class="module-header">
+            <div class="module-title-group">
+              <h2>AMPLIFIER</h2>
+            </div>
+          </div>
+
+          <!-- Serum-style Gain / Level Display -->
+          <div class="serum-box">
+            <div class="analyzer-meta">
+              <span>GAIN / LEVEL</span>
+              <span id="vca-readout" class="mono-readout">0%</span>
+            </div>
+            <canvas id="canvas-vca-view" width="260" height="116"></canvas>
+          </div>
+
+          <div class="controls-grid">
+            <div class="control-block full-width mod-drop-zone" data-mod-target="vca-level">
+              <div class="label-row">
+                <span class="control-label">Level (Base)</span>
+                <span id="vca-level-val" class="val-readout">0%</span>
+              </div>
+              <div class="slider-mod-wrap">
+                <div class="slider-track-bg"></div>
+                <div class="slider-mod-range" id="vca-level-mod-range"></div>
+                <div class="slider-mod-glow" id="vca-level-mod-glow"></div>
+                <input id="vca-level" type="range" min="0" max="1" step="0.01" value="0" />
+              </div>
+            </div>
+
+            <div id="vca-no-mod-hint" class="control-block full-width vca-mode-box hidden">
+              <span class="vca-hint-pill">EG 1을 Level에 연결하거나 Level을 올려주세요</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Row 1, Col 6-7: FX Chain (Reverb -> Delay) on same top row above VCA OUT -->
+        <div class="fx-top-row" aria-label="이펙터 체인">
+          <article class="fx-card bypassed" id="fx-reverb" data-monitor="fx-reverb">
+            <div class="fx-header">
+              <span class="fx-title">REVERB</span>
+              <button type="button" class="fx-bypass-btn active" id="reverb-bypass" aria-pressed="true">Bypass</button>
+            </div>
+            <div class="fx-controls">
+              <label class="fx-param">
+                <span>Dec</span>
+                <input id="reverb-decay" type="range" min="0.3" max="5" step="0.1" value="1.8" />
+                <strong id="reverb-decay-val">1.8s</strong>
+              </label>
+              <label class="fx-param">
+                <span>Mix</span>
+                <input id="reverb-mix" type="range" min="0" max="1" step="0.01" value="0.3" />
+                <strong id="reverb-mix-val">30%</strong>
+              </label>
+            </div>
+          </article>
+
+          <article class="fx-card bypassed" id="fx-delay" data-monitor="fx-delay">
+            <div class="fx-header">
+              <span class="fx-title">DELAY</span>
+              <button type="button" class="fx-bypass-btn active" id="delay-bypass" aria-pressed="true">Bypass</button>
+            </div>
+            <div class="fx-controls">
+              <label class="fx-param">
+                <span>Time</span>
+                <input id="delay-time" type="range" min="0.04" max="0.8" step="0.01" value="0.28" />
+                <strong id="delay-time-val">280ms</strong>
+              </label>
+              <label class="fx-param">
+                <span>Fdbk</span>
+                <input id="delay-feedback" type="range" min="0" max="0.85" step="0.01" value="0.35" />
+                <strong id="delay-feedback-val">35%</strong>
+              </label>
+              <label class="fx-param">
+                <span>Mix</span>
+                <input id="delay-mix" type="range" min="0" max="1" step="0.01" value="0.25" />
+                <strong id="delay-mix-val">25%</strong>
+              </label>
+            </div>
+          </article>
+        </div>
+
+        <!-- Row 2, Col 7: Right of Amplifier — Equal-Sized VCA OUT & SPECTRUM Stack -->
+        <div class="vca-right-stack" aria-label="최종 출력 파형 및 주파수 스펙트럼 분석기">
+          <div class="monitor-card final-card" data-monitor="vca">
+            <div class="monitor-label">VCA OUT</div>
+            <canvas id="canvas-vca-out" width="200" height="68"></canvas>
+            <input type="range" class="scope-scale-slider" data-scope="vca" min="0" max="1" step="0.001" value="0.862" aria-label="VCA 출력 X축 스케일" />
+          </div>
+          <div class="monitor-card spectrum-card" data-monitor="spectrum">
+            <div class="monitor-label">SPECTRUM (Hz)</div>
+            <canvas id="canvas-vca-spectrum" width="200" height="68"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Row 2: Modulators (EG 1, EG 2, LFO 1, LFO 2) -->
+      <section class="mod-row" aria-label="모듈레이터">
+        <!-- EG 1 -->
+        <article class="module-card mod-module eg1-module" id="mod-eg1">
+          <div class="module-header mod-header-with-scope">
+            <div class="module-title-stack">
+              <div class="module-title-group">
+                <h3>EG 1</h3>
+              </div>
+            </div>
+            <div class="mod-out-port" data-monitor="eg1-out">
+              <span class="mod-terminal terminal-out" data-port="eg1-out" data-mod-drag="eg1" data-tooltip="Drag &amp; Drop to Target Parameter" title="Drag &amp; Drop to Target Parameter" aria-label="Drag &amp; Drop to Target Parameter"></span>
+              <canvas id="canvas-eg1-out" class="mod-out-scope" width="156" height="68"></canvas>
+              <input type="range" class="scope-scale-slider mod-scale-slider" data-scope="eg1" min="20" max="3000" step="10" value="1500" aria-label="EG 1 출력 X축 스케일" />
+            </div>
+          </div>
+
+          <!-- Serum-style ADSR Curve Display + Vertical Amount Slider -->
+          <div class="mod-display-row">
+            <div class="serum-box mod-serum">
+              <div class="analyzer-meta">
+                <span>ADSR CURVE</span>
+                <span id="eg1-readout" class="mono-readout">0.00</span>
+              </div>
+              <canvas id="canvas-eg1-view" width="180" height="108"></canvas>
+            </div>
+            <div class="mod-vert-fader">
+              <span class="vert-label">Amt</span>
+              <div class="vert-slider-stage">
+                <div class="slider-mod-wrap vert-wrap">
+                  <div class="slider-track-bg"></div>
+                  <div class="slider-mod-range" id="eg1-amount-range"></div>
+                  <input id="eg1-amount" type="range" min="-1" max="1" step="0.01" value="0.8" aria-label="EG 1 Amount" />
+                </div>
+              </div>
+              <strong id="eg1-amount-val" class="vert-val">80%</strong>
+            </div>
+          </div>
+
+          <div class="adsr-grid">
+            <label class="adsr-col">
+              <div class="adsr-head">
+                <span class="adsr-name">A</span>
+                <span class="adsr-val" id="eg1-a-val">30ms</span>
+              </div>
+              <input id="eg1-a" type="range" min="0" max="2" step="0.005" value="0.03" />
+            </label>
+            <label class="adsr-col">
+              <div class="adsr-head">
+                <span class="adsr-name">D</span>
+                <span class="adsr-val" id="eg1-d-val">300ms</span>
+              </div>
+              <input id="eg1-d" type="range" min="0.01" max="2" step="0.01" value="0.3" />
+            </label>
+            <label class="adsr-col">
+              <div class="adsr-head">
+                <span class="adsr-name">S</span>
+                <span class="adsr-val" id="eg1-s-val">65%</span>
+              </div>
+              <input id="eg1-s" type="range" min="0" max="1" step="0.01" value="0.65" />
+            </label>
+            <label class="adsr-col">
+              <div class="adsr-head">
+                <span class="adsr-name">R</span>
+                <span class="adsr-val" id="eg1-r-val">450ms</span>
+              </div>
+              <input id="eg1-r" type="range" min="0.01" max="3" step="0.01" value="0.45" />
+            </label>
+          </div>
+        </article>
+
+        <!-- EG 2 -->
+        <article class="module-card mod-module eg2-module" id="mod-eg2">
+          <div class="module-header mod-header-with-scope">
+            <div class="module-title-stack">
+              <div class="module-title-group">
+                <h3>EG 2</h3>
+              </div>
+            </div>
+            <div class="mod-out-port" data-monitor="eg2-out">
+              <span class="mod-terminal terminal-out" data-port="eg2-out" data-mod-drag="eg2" data-tooltip="Drag &amp; Drop to Target Parameter" title="Drag &amp; Drop to Target Parameter" aria-label="Drag &amp; Drop to Target Parameter"></span>
+              <canvas id="canvas-eg2-out" class="mod-out-scope" width="156" height="68"></canvas>
+              <input type="range" class="scope-scale-slider mod-scale-slider" data-scope="eg2" min="20" max="3000" step="10" value="1500" aria-label="EG 2 출력 X축 스케일" />
+            </div>
+          </div>
+
+          <div class="mod-display-row">
+            <div class="serum-box mod-serum">
+              <div class="analyzer-meta">
+                <span>ADSR CURVE</span>
+                <span id="eg2-readout" class="mono-readout">0.00</span>
+              </div>
+              <canvas id="canvas-eg2-view" width="180" height="108"></canvas>
+            </div>
+            <div class="mod-vert-fader">
+              <span class="vert-label">Amt</span>
+              <div class="vert-slider-stage">
+                <div class="slider-mod-wrap vert-wrap">
+                  <div class="slider-track-bg"></div>
+                  <div class="slider-mod-range" id="eg2-amount-range"></div>
+                  <input id="eg2-amount" type="range" min="-1" max="1" step="0.01" value="0" aria-label="EG 2 Amount" />
+                </div>
+              </div>
+              <strong id="eg2-amount-val" class="vert-val">0%</strong>
+            </div>
+          </div>
+
+          <div class="adsr-grid">
+            <label class="adsr-col">
+              <div class="adsr-head">
+                <span class="adsr-name">A</span>
+                <span class="adsr-val" id="eg2-a-val">50ms</span>
+              </div>
+              <input id="eg2-a" type="range" min="0" max="2" step="0.005" value="0.05" />
+            </label>
+            <label class="adsr-col">
+              <div class="adsr-head">
+                <span class="adsr-name">D</span>
+                <span class="adsr-val" id="eg2-d-val">400ms</span>
+              </div>
+              <input id="eg2-d" type="range" min="0.01" max="2" step="0.01" value="0.4" />
+            </label>
+            <label class="adsr-col">
+              <div class="adsr-head">
+                <span class="adsr-name">S</span>
+                <span class="adsr-val" id="eg2-s-val">25%</span>
+              </div>
+              <input id="eg2-s" type="range" min="0" max="1" step="0.01" value="0.25" />
+            </label>
+            <label class="adsr-col">
+              <div class="adsr-head">
+                <span class="adsr-name">R</span>
+                <span class="adsr-val" id="eg2-r-val">500ms</span>
+              </div>
+              <input id="eg2-r" type="range" min="0.01" max="3" step="0.01" value="0.5" />
+            </label>
+          </div>
+        </article>
+
+        <!-- LFO 1 -->
+        <article class="module-card mod-module lfo-module" id="mod-lfo1">
+          <div class="module-header mod-header-with-scope">
+            <div class="module-title-stack">
+              <div class="module-title-group">
+                <h3>LFO 1</h3>
+                <button type="button" id="lfo1-polarity-btn" class="polarity-btn" title="Unipolar / Bipolar 전환">BI</button>
+              </div>
+            </div>
+            <div class="mod-out-port" data-monitor="lfo1-out">
+              <span class="mod-terminal terminal-out" data-port="lfo1-out" data-mod-drag="lfo1" data-tooltip="Drag &amp; Drop to Target Parameter" title="Drag &amp; Drop to Target Parameter" aria-label="Drag &amp; Drop to Target Parameter"></span>
+              <canvas id="canvas-lfo1-out" class="mod-out-scope" width="156" height="68"></canvas>
+              <input type="range" class="scope-scale-slider mod-scale-slider" data-scope="lfo1" min="20" max="3000" step="10" value="1500" aria-label="LFO 1 출력 X축 스케일" />
+            </div>
+          </div>
+
+          <!-- Serum-style LFO 1 Shape Display + Vertical Depth Slider -->
+          <div class="mod-display-row">
+            <div class="serum-box mod-serum">
+              <div class="analyzer-meta">
+                <span>LFO SHAPE</span>
+                <div class="meta-icon-group mod-icon-group" id="lfo1-wave-group" role="group" aria-label="LFO 1 파형 선택">
+                  <button type="button" data-wave="sine" class="active" title="Sine" aria-label="Sine">
+                    <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 6 C 4.5 1, 7.5 1, 10 6 C 12.5 11, 15.5 11, 18 6" /></svg>
+                  </button>
+                  <button type="button" data-wave="sawtooth" title="Sawtooth" aria-label="Sawtooth">
+                    <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 9.5 L 10 2.5 L 10 9.5 L 18 2.5" /></svg>
+                  </button>
+                  <button type="button" data-wave="square" title="Square" aria-label="Square">
+                    <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 9.5 L 2 2.5 L 10 2.5 L 10 9.5 L 18 9.5 L 18 2.5" /></svg>
+                  </button>
+                  <button type="button" data-wave="triangle" title="Triangle" aria-label="Triangle">
+                    <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 6 L 6 2 L 14 10 L 18 6" /></svg>
+                  </button>
+                </div>
+              </div>
+              <canvas id="canvas-lfo1-view" width="180" height="108"></canvas>
+            </div>
+            <div class="mod-vert-fader">
+              <span class="vert-label">Dep</span>
+              <div class="vert-slider-stage">
+                <div class="slider-mod-wrap vert-wrap">
+                  <div class="slider-track-bg"></div>
+                  <div class="slider-mod-range" id="lfo1-amount-range"></div>
+                  <input id="lfo1-amount" type="range" min="-1" max="1" step="0.01" value="0" aria-label="LFO 1 Depth" />
+                </div>
+              </div>
+              <strong id="lfo1-amount-val" class="vert-val">0%</strong>
+            </div>
+          </div>
+
+          <div class="lfo-controls">
+            <label class="lfo-rate-row">
+              <span>Rate</span>
+              <input id="lfo1-rate" type="range" min="0.1" max="20" step="0.1" value="1.0" />
+              <span id="lfo1-rate-val" class="val-readout">1.0 Hz</span>
+            </label>
+          </div>
+        </article>
+
+        <!-- LFO 2 -->
+        <article class="module-card mod-module lfo-module" id="mod-lfo2">
+          <div class="module-header mod-header-with-scope">
+            <div class="module-title-stack">
+              <div class="module-title-group">
+                <h3>LFO 2</h3>
+                <button type="button" id="lfo2-polarity-btn" class="polarity-btn" title="Unipolar / Bipolar 전환">BI</button>
+              </div>
+            </div>
+            <div class="mod-out-port" data-monitor="lfo2-out">
+              <span class="mod-terminal terminal-out" data-port="lfo2-out" data-mod-drag="lfo2" data-tooltip="Drag &amp; Drop to Target Parameter" title="Drag &amp; Drop to Target Parameter" aria-label="Drag &amp; Drop to Target Parameter"></span>
+              <canvas id="canvas-lfo2-out" class="mod-out-scope" width="156" height="68"></canvas>
+              <input type="range" class="scope-scale-slider mod-scale-slider" data-scope="lfo2" min="20" max="3000" step="10" value="1500" aria-label="LFO 2 출력 X축 스케일" />
+            </div>
+          </div>
+
+          <!-- Serum-style LFO 2 Shape Display + Vertical Depth Slider -->
+          <div class="mod-display-row">
+            <div class="serum-box mod-serum">
+              <div class="analyzer-meta">
+                <span>LFO SHAPE</span>
+                <div class="meta-icon-group mod-icon-group" id="lfo2-wave-group" role="group" aria-label="LFO 2 파형 선택">
+                  <button type="button" data-wave="sine" class="active" title="Sine" aria-label="Sine">
+                    <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 6 C 4.5 1, 7.5 1, 10 6 C 12.5 11, 15.5 11, 18 6" /></svg>
+                  </button>
+                  <button type="button" data-wave="sawtooth" title="Sawtooth" aria-label="Sawtooth">
+                    <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 9.5 L 10 2.5 L 10 9.5 L 18 2.5" /></svg>
+                  </button>
+                  <button type="button" data-wave="square" title="Square" aria-label="Square">
+                    <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 9.5 L 2 2.5 L 10 2.5 L 10 9.5 L 18 9.5 L 18 2.5" /></svg>
+                  </button>
+                  <button type="button" data-wave="triangle" title="Triangle" aria-label="Triangle">
+                    <svg viewBox="0 0 20 12" aria-hidden="true"><path d="M 2 6 L 6 2 L 14 10 L 18 6" /></svg>
+                  </button>
+                </div>
+              </div>
+              <canvas id="canvas-lfo2-view" width="180" height="108"></canvas>
+            </div>
+            <div class="mod-vert-fader">
+              <span class="vert-label">Dep</span>
+              <div class="vert-slider-stage">
+                <div class="slider-mod-wrap vert-wrap">
+                  <div class="slider-track-bg"></div>
+                  <div class="slider-mod-range" id="lfo2-amount-range"></div>
+                  <input id="lfo2-amount" type="range" min="-1" max="1" step="0.01" value="0" aria-label="LFO 2 Depth" />
+                </div>
+              </div>
+              <strong id="lfo2-amount-val" class="vert-val">0%</strong>
+            </div>
+          </div>
+
+          <div class="lfo-controls">
+            <label class="lfo-rate-row">
+              <span>Rate</span>
+              <input id="lfo2-rate" type="range" min="0.1" max="20" step="0.1" value="1.0" />
+              <span id="lfo2-rate-val" class="val-readout">1.0 Hz</span>
+            </label>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Interactive Piano Keyboard -->
+    <footer class="keyboard-dock">
+      <div id="piano-keys" class="piano-keys" role="group" aria-label="신디사이저 건반"></div>
+    </footer>
+  </div>
+
+  <!-- Floating Drag Ghost Pill -->
+  <div id="mod-drag-ghost" class="mod-drag-ghost hidden" aria-hidden="true">EG 1</div>
+
+  <!-- Floating ms Tooltip for Scope Scale Sliders -->
+  <div id="scope-scale-tooltip" class="scope-scale-tooltip hidden" aria-hidden="true">500ms</div>
+
+  <script src="synth-engine.js?v=60"></script>
+  <script src="app.js?v=60"></script>
+</body>
+</html>
