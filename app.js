@@ -761,7 +761,9 @@ document.addEventListener('DOMContentLoaded', () => {
       '<span class="gate-frame"></span>' +
       '<span class="gate-leaf gate-left"></span>' +
       '<span class="gate-leaf gate-right"></span>' +
-      (isMod ? '<span class="mod-gate-m" aria-hidden="true">M</span>' : '');
+      (isMod
+        ? '<span class="mod-gate-m" aria-hidden="true"><svg class="mod-m-icon" viewBox="0 0 20 14" width="12" height="10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10.5V1.5L10 8.5L18 1.5V10.5"/></svg></span>'
+        : '');
     if (portId) gateTerminals[portId] = el;
   });
 
@@ -837,12 +839,14 @@ document.addEventListener('DOMContentLoaded', () => {
     updateVcaHint();
     updateModDestChips();
     MOD_IDS.forEach((id) => {
+      const routed = synth.params[id].target !== 'none';
       const term = gateTerminals[`${id}-out`];
       if (term) {
-        const routed = synth.params[id].target !== 'none';
         term.classList.toggle('is-routed', routed);
         if (!routed) updateGateDoor(`${id}-out`, 0);
       }
+      const card = $(`mod-${id}`);
+      if (card) card.classList.toggle('unrouted', !routed);
     });
     drawModWires();
     MOD_IDS.forEach(updateModAmountBar);

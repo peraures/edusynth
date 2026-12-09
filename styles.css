@@ -664,30 +664,31 @@ button:focus-visible {
   transform-origin: 100% 50%;
 }
 
-/* Modulator square 'M' switch centered on unrouted gate; hidden once modulation is assigned */
+/* Modulator wide 'M' switch centered on unrouted gate; hidden once modulation is assigned */
 .mod-gate-m {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
   width: 20px;
-  height: 18px;
+  height: 20px;
   border-radius: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: #1a1210;
-  border: 1.5px solid rgba(255, 122, 61, 0.92);
+  border: 1.5px solid rgba(255, 122, 61, 0.94);
   color: #ffe2cf;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0;
   z-index: 4;
-  box-shadow: 0 0 8px rgba(255, 122, 61, 0.35);
+  box-shadow: 0 0 8px rgba(255, 122, 61, 0.38);
   pointer-events: none;
   transition: transform 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.mod-gate-m .mod-m-icon {
+  display: block;
+  width: 12px;
+  height: 10px;
 }
 
 .mod-terminal:hover .mod-gate-m {
@@ -699,6 +700,44 @@ button:focus-visible {
 
 .mod-terminal.is-routed .mod-gate-m {
   display: none;
+}
+
+/* Unrouted modulators appear grayed out, except the 'M' drag handle which stays vivid */
+.mod-module.unrouted {
+  background: linear-gradient(165deg, #14171f 0%, #0d1016 100%);
+  border-color: rgba(148, 163, 184, 0.2);
+  border-top-color: #4b5563;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.mod-module.unrouted .module-title-group h3 {
+  color: #848e9f;
+}
+
+.mod-module.unrouted .module-title-group h3::before {
+  background: #525b6a;
+  box-shadow: none;
+}
+
+.mod-module.unrouted .mod-out-port {
+  background: linear-gradient(165deg, #14171f 0%, #0d1016 100%);
+  border-color: rgba(148, 163, 184, 0.22);
+  border-top-color: #4b5563;
+}
+
+.mod-module.unrouted .mod-terminal {
+  --gate-color: #4b5563;
+}
+
+.mod-module.unrouted .mod-out-scope,
+.mod-module.unrouted .mod-scale-slider,
+.mod-module.unrouted .polarity-btn,
+.mod-module.unrouted .mod-display-row,
+.mod-module.unrouted .adsr-grid,
+.mod-module.unrouted .lfo-controls {
+  opacity: 0.45;
+  filter: grayscale(1);
+  transition: opacity 0.16s ease, filter 0.16s ease;
 }
 
 /* Output gates swing OUTWARD (upward, outside top edge of box) */
